@@ -1,0 +1,803 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Date con Claudia</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- Chosen Palette: Warm Neutral (Off-white/Beige background, white cards, muted teal accents) -->
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #FDFBF7;
+            color: #3f3f46;
+        }
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+            margin-left: auto;
+            margin-right: auto;
+            height: 350px;
+            max-height: 400px;
+        }
+        .modal {
+            transition: opacity 0.25s ease;
+        }
+        .modal-content {
+            transition: transform 0.25s ease;
+        }
+        /* Estilo para que la tabla editable parezca más de hoja de cálculo */
+        #editable-table-container input {
+            padding: 0.25rem;
+            height: 2rem;
+            line-height: 1.5;
+            box-shadow: none;
+        }
+        #editable-table-container thead {
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        /* Estilos para las estrellas de rating */
+        .rating-stars {
+            color: #facc15; /* Tailwind yellow-400 */
+        }
+    </style>
+</head>
+<body>
+    <div class="container mx-auto p-4 sm:p-6 lg:p-8 max-w-7xl">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-teal-700">📅 DATES</h1>
+            <p class="mt-2 text-lg text-gray-600">Organiza, visualiza y gestiona tus próximos encuentros.</p>
+        </header>
+
+        <section id="dashboard" class="mb-8 p-6 bg-white rounded-xl shadow-lg">
+             <h2 class="text-2xl font-semibold mb-4 text-teal-800">Resumen General</h2>
+             <p class="text-gray-600 mb-6">Esta sección fue creada exclusivamente para salir con Claudia. Los datos se actualizan automáticamente a medida que añades o modificas las citas, dándote un panorama claro de tu vida social y presupuesto.</p>
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 text-center">
+                <div class="bg-teal-50 p-6 rounded-lg">
+                    <h3 class="text-lg font-semibold text-teal-700">Próxima Cita</h3>
+                    <p id="next-date" class="text-2xl font-bold mt-2">-</p>
+                    <p id="next-date-countdown" class="text-sm text-gray-500"></p>
+                </div>
+                <div class="bg-amber-50 p-6 rounded-lg">
+                    <h3 class="text-lg font-semibold text-amber-700">Gasto Total Estimado</h3>
+                    <p id="total-cost" class="text-2xl font-bold mt-2">S/ 0</p>
+                </div>
+                <div class="bg-rose-50 p-6 rounded-lg">
+                    <h3 class="text-lg font-semibold text-rose-700">Cita mejor Calificada</h3>
+                    <p id="highest-rated" class="text-2xl font-bold mt-2">-</p>
+                </div>
+            </div>
+        </section>
+        
+        <section id="chart-section" class="mb-8 p-6 bg-white rounded-xl shadow-lg">
+            <h2 class="text-2xl font-semibold mb-4 text-teal-800">Costos por Tipo de Plan</h2>
+            <p class="text-gray-600 mb-6">Este gráfico de barras te ayuda a visualizar cómo se distribuye tu presupuesto entre los diferentes tipos de planes. Es una herramienta útil para entender tus patrones de gasto y planificar futuras salidas de manera más consciente.</p>
+            <div class="chart-container">
+                <canvas id="costChart"></canvas>
+            </div>
+        </section>
+
+        <main>
+            <div class="flex flex-col sm:flex-row justify-between items-center mb-6">
+                <h2 class="text-2xl font-semibold text-teal-800 mb-4 sm:mb-0">Tus Citas</h2>
+                <div class="flex items-center space-x-4">
+                    <select id="filter-plan" class="rounded-lg border-gray-300 shadow-sm focus:border-teal-500 focus:ring-teal-500">
+                        <option value="all">Todos los planes</option>
+                    </select>
+                    <!-- BOTÓN ACTUALIZADO: Ahora abre la vista de tabla editable -->
+                    <button id="edit-table-btn" class="bg-gray-400 text-white font-bold py-2 px-4 rounded-lg hover:bg-gray-500 transition duration-300">
+                        Ver/Editar Datos en Tabla
+                    </button>
+                    <button id="add-date-btn" class="bg-teal-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-teal-700 transition duration-300">
+                        + Agregar Cita
+                    </button>
+                </div>
+            </div>
+             <p class="text-gray-600 mb-6">Aquí encontrarás el listado completo de tus citas. Puedes usar el filtro para encontrar un tipo de plan específico. Haz clic en cualquier tarjeta para ver todos los detalles que has registrado, desde el transporte hasta los temas de conversación de respaldo. Ahora, también puedes **editar** cada cita individualmente.</p>
+            <div id="dates-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            </div>
+        </main>
+
+        <!-- Modal para Agregar Citas -->
+        <div id="modal" class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 hidden opacity-0 modal">
+            <div class="bg-white rounded-xl shadow-2xl p-8 w-full max-w-lg transform -translate-y-10 modal-content">
+                <h2 class="text-2xl font-bold mb-6 text-teal-800">Nueva Cita</h2>
+                <form id="add-date-form">
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+                        <input type="text" id="form-name" placeholder="Nombre del Lugar" class="p-2 border rounded-lg" required>
+                        <input type="text" id="form-location" placeholder="Ubicación" class="p-2 border rounded-lg" required>
+                        <input type="date" id="form-date" class="p-2 border rounded-lg" required>
+                        <input type="time" id="form-time" class="p-2 border rounded-lg" required>
+                        <input type="text" id="form-plan" placeholder="Tipo de Plan" class="p-2 border rounded-lg" required>
+                        <input type="number" id="form-cost" placeholder="Costo Mínimo (S/)" class="p-2 border rounded-lg" required>
+                         <!-- NUEVO CAMPO DE RATING -->
+                        <input type="number" id="form-rating" placeholder="Rating (1-5)" min="1" max="5" class="p-2 border rounded-lg" required>
+                    </div>
+                    <textarea id="form-transport" placeholder="Transporte Sugerido" class="p-2 border rounded-lg w-full mb-4"></textarea>
+                    <textarea id="form-notes" placeholder="Notas Importantes" class="p-2 border rounded-lg w-full mb-4"></textarea>
+                    <div class="flex justify-end space-x-4">
+                        <button type="button" id="cancel-btn" class="bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300 transition">Cancelar</button>
+                        <button type="submit" class="bg-teal-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-teal-700 transition">Guardar</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+        
+        <!-- Modal para Edición de Tabla (Simulando Excel en el navegador) -->
+        <div id="table-edit-modal" class="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4 hidden opacity-0 modal">
+            <div class="bg-white rounded-xl shadow-2xl p-8 w-full max-w-5xl h-5/6 overflow-hidden transform -translate-y-10 modal-content">
+                <h2 class="text-2xl font-bold mb-4 text-teal-800">Editar Datos de Citas (Vista de Tabla)</h2>
+                <p class="text-gray-600 mb-4">Puedes modificar cualquier campo directamente en las celdas de la tabla. Haz clic en **Guardar Cambios** para aplicar las modificaciones a la aplicación.</p>
+                
+                <div id="editable-table-container" class="w-full overflow-auto h-[calc(100%-120px)] border border-gray-300 rounded-lg bg-white">
+                    <!-- Table will be rendered here by JavaScript -->
+                </div>
+
+                <div class="flex justify-end space-x-4 mt-4">
+                    <button type="button" id="save-table-btn" class="bg-teal-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-teal-700 transition">
+                        Guardar Cambios
+                    </button>
+                    <button type="button" id="close-table-modal-btn" class="bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300 transition">Cerrar</button>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- EL BLOQUE DE SCRIPT SE HA CONVERTIDO A 'type="module"' E INTEGRADO CON FIREBASE -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, collection, onSnapshot, doc, setDoc, addDoc, query, deleteDoc, setLogLevel } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        
+        // --- VARIABLES GLOBALES DE FIREBASE ---
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'default-app-id';
+        const firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : null;
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db = null;
+        let auth = null;
+        let userId = null;
+        
+        // Define la ruta de la colección para datos privados del usuario
+        // Ruta: /artifacts/{appId}/users/{userId}/dates
+        const getDatesCollectionPath = (uid) => {
+            return `artifacts/${appId}/users/${uid}/dates`;
+        };
+
+        // Función auxiliar para renderizar estrellas (★)
+        const getStarRating = (rating) => {
+            const fullStars = '★'.repeat(rating);
+            const emptyStars = '☆'.repeat(5 - rating);
+            return `<span class="rating-stars text-xl">${fullStars}</span><span class="text-gray-300 text-xl">${emptyStars}</span>`;
+        };
+
+        // El array local que almacenará los datos de Firestore.
+        // Se inicializa vacío y se llenará a través de onSnapshot.
+        let datesData = []; 
+
+        const datesContainer = document.getElementById('dates-container');
+        const filterPlan = document.getElementById('filter-plan');
+        const costChartCanvas = document.getElementById('costChart');
+        let costChart;
+
+        const updateDashboard = () => {
+            const now = new Date();
+            const upcomingDates = datesData
+                .map(d => ({ ...d, dateTime: new Date(`${d.date}T${d.time}`) }))
+                .filter(d => d.dateTime > now)
+                .sort((a, b) => a.dateTime - b.dateTime);
+
+            if (upcomingDates.length > 0) {
+                const nextDate = upcomingDates[0];
+                document.getElementById('next-date').textContent = `${nextDate.name}`;
+                const diffTime = Math.abs(nextDate.dateTime - now);
+                const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+                document.getElementById('next-date-countdown').textContent = `en ${diffDays} día(s)`;
+            } else {
+                document.getElementById('next-date').textContent = 'Ninguna';
+                document.getElementById('next-date-countdown').textContent = 'No hay citas futuras';
+            }
+
+            // Asegura que el costo sea un número antes de sumar
+            const totalCost = datesData.reduce((sum, d) => sum + (parseFloat(d.cost) || 0), 0);
+            document.getElementById('total-cost').textContent = `S/ ${totalCost.toFixed(2)}`;
+
+            if (datesData.length > 0) {
+                // Cita mejor Calificada
+                const highestRated = datesData
+                    .filter(d => d.rating > 0)
+                    .reduce((max, d) => d.rating > max.rating ? d : max, { rating: 0, name: '-' });
+                
+                document.getElementById('highest-rated').innerHTML = highestRated.name !== '-' 
+                    ? `${highestRated.name} (${getStarRating(highestRated.rating)})`
+                    : '-';
+            } else {
+                document.getElementById('highest-rated').textContent = '-';
+            }
+        };
+        
+        const renderCards = (data) => {
+            datesContainer.innerHTML = '';
+            if (data.length === 0) {
+                datesContainer.innerHTML = `<p class="text-gray-500 col-span-full text-center">No se encontraron citas con los filtros seleccionados.</p>`;
+                return;
+            }
+            data.forEach(d => {
+                const card = document.createElement('div');
+                card.className = 'bg-white rounded-xl shadow-lg p-6 transform hover:-translate-y-1 transition duration-300 relative'; 
+                card.innerHTML = `
+                    <!-- CONTROLES DE LA TARJETA -->
+                    <div class="absolute top-3 right-3 flex space-x-2">
+                        <!-- Botón de Edición Rápida (Abre la tabla completa) -->
+                        <button class="edit-card-btn text-gray-500 hover:text-teal-600 focus:outline-none" data-id="${d.id}">
+                            <!-- Icono de editar (inline SVG) -->
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                <path d="M13.586 3.586a2 2 0 112.828 2.828l-.793.793-2.828-2.828.793-.793zm-1.414 7.071L10 11.586l-4.596 4.596C4.786 16.516 4.314 17 3.828 17H3v-.828c0-.486.484-.958 1.107-1.554l4.596-4.596 1.414 1.414z"/>
+                            </svg>
+                        </button>
+                        <!-- NUEVO BOTÓN: Eliminar Cita -->
+                        <button class="delete-card-btn text-gray-500 hover:text-red-500 focus:outline-none" data-id="${d.id}">
+                            <!-- Icono de basura (inline SVG) -->
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm4 0a1 1 0 10-2 0v6a1 1 0 102 0V8z" clip-rule="evenodd" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <!-- Contenido principal de la tarjeta para el toggle de detalles -->
+                    <div class="card-content cursor-pointer">
+                        <div class="flex justify-between items-start pr-16"> <!-- Padding ajustado para los botones -->
+                             <h3 class="text-xl font-bold text-teal-800 mb-2">${d.name}</h3>
+                             <span class="text-sm font-semibold text-white bg-teal-500 px-3 py-1 rounded-full">${d.plan}</span>
+                        </div>
+                        <p class="text-gray-500 mb-1">${new Date(d.date+'T00:00:00').toLocaleDateString('es-PE', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
+                        <p class="text-gray-500 mb-2">${d.time}</p>
+                        <!-- Visualización de estrellas -->
+                        <div class="mb-4">
+                            ${getStarRating(d.rating)}
+                        </div>
+                        <p class="text-2xl font-bold text-amber-600 mb-4">S/ ${parseFloat(d.cost || 0).toFixed(2)}</p>
+                        
+                        <div class="details hidden mt-4 pt-4 border-t border-gray-200">
+                            <p><strong>Ubicación:</strong> ${d.location}</p>
+                            <p><strong>Transporte:</strong> ${d.transport || '-'}</p>
+                            <p><strong>Notas:</strong> ${d.notes || '-'}</p>
+                            ${d.conversation ? `<p><strong>Temas de conversación:</strong> ${d.conversation}</p>` : ''}
+                            ${d.outfit ? `<p><strong>Vestimenta:</strong> ${d.outfit}</p>` : ''}
+                        </div>
+                    </div>
+                `;
+                
+                // 1. Listener para alternar la vista de detalles (al hacer clic en el contenido)
+                card.querySelector('.card-content').addEventListener('click', () => {
+                    const details = card.querySelector('.details');
+                    details.classList.toggle('hidden');
+                });
+
+                // 2. Listener para el botón de edición (abre la tabla completa)
+                card.querySelector('.edit-card-btn').addEventListener('click', (e) => {
+                    e.stopPropagation(); 
+                    showTableModal(); 
+                });
+
+                // 3. NUEVO Listener para el botón de eliminación
+                card.querySelector('.delete-card-btn').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    const docId = e.currentTarget.getAttribute('data-id');
+                    showConfirmationModal('¿Estás seguro de que quieres eliminar esta cita?', () => {
+                        deleteDate(docId);
+                    });
+                });
+
+
+                datesContainer.appendChild(card);
+            });
+        };
+
+        const updateChart = (data) => {
+            const planCosts = data.reduce((acc, curr) => {
+                acc[curr.plan] = (acc[curr.plan] || 0) + (parseFloat(curr.cost) || 0);
+                return acc;
+            }, {});
+
+            const labels = Object.keys(planCosts);
+            const values = Object.values(planCosts);
+
+            if (costChart) {
+                costChart.destroy();
+            }
+
+            costChart = new Chart(costChartCanvas, {
+                type: 'bar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Costo por Plan (S/)',
+                        data: values,
+                        backgroundColor: 'rgba(15, 118, 110, 0.6)',
+                        borderColor: 'rgba(13, 148, 136, 1)',
+                        borderWidth: 1,
+                        borderRadius: 5,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            grid: {
+                                color: '#e5e7eb'
+                            }
+                        },
+                        x: {
+                            grid: {
+                                display: false
+                            }
+                        }
+                    },
+                    plugins: {
+                        legend: {
+                            display: false
+                        },
+                        tooltip: {
+                            callbacks: {
+                                label: function(context) {
+                                    return `S/ ${context.raw.toFixed(2)}`;
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+        };
+
+        const populateFilters = () => {
+            const plans = [...new Set(datesData.map(d => d.plan))];
+            filterPlan.innerHTML = '<option value="all">Todos los planes</option>';
+            plans.forEach(plan => {
+                const option = document.createElement('option');
+                option.value = plan;
+                option.textContent = plan;
+                filterPlan.appendChild(option);
+            });
+        };
+
+        const filterAndRender = () => {
+            const selectedPlan = filterPlan.value;
+            const filteredData = selectedPlan === 'all'
+                ? datesData
+                : datesData.filter(d => d.plan === selectedPlan);
+            
+            // Ordena las citas por fecha/hora
+            filteredData.sort((a, b) => new Date(`${a.date}T${a.time}`) - new Date(`${b.date}T${b.time}`));
+
+            renderCards(filteredData);
+            updateChart(filteredData);
+        };
+
+        const fullUpdate = () => {
+            // Se llama cada vez que los datos de Firestore cambian.
+            populateFilters();
+            filterAndRender();
+            updateDashboard();
+        };
+        
+        // --- Lógica del Modal de Agregar Citas (Formulario) ---
+        const modal = document.getElementById('modal');
+        const addDateBtn = document.getElementById('add-date-btn');
+        const cancelBtn = document.getElementById('cancel-btn');
+        const addDateForm = document.getElementById('add-date-form');
+
+        const showModal = () => {
+            modal.classList.remove('hidden');
+            setTimeout(() => modal.classList.remove('opacity-0'), 10);
+            setTimeout(() => modal.querySelector('.modal-content').classList.remove('-translate-y-10'), 10);
+        };
+
+        const hideModal = () => {
+            modal.classList.add('opacity-0');
+            modal.querySelector('.modal-content').classList.add('-translate-y-10');
+            setTimeout(() => modal.classList.add('hidden'), 300);
+        };
+
+        addDateBtn.addEventListener('click', showModal);
+        cancelBtn.addEventListener('click', hideModal);
+        modal.addEventListener('click', (e) => {
+            if(e.target === modal) {
+                hideModal();
+            }
+        });
+
+        addDateForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if (!db || !userId) {
+                console.error("ERROR: La base de datos no está lista. Asegúrate de que Firebase se inicializó correctamente.");
+                return;
+            }
+
+            const newDateData = {
+                name: document.getElementById('form-name').value,
+                location: document.getElementById('form-location').value,
+                date: document.getElementById('form-date').value,
+                time: document.getElementById('form-time').value,
+                plan: document.getElementById('form-plan').value,
+                cost: parseFloat(document.getElementById('form-cost').value) || 0,
+                rating: parseInt(document.getElementById('form-rating').value) || 0,
+                transport: document.getElementById('form-transport').value,
+                notes: document.getElementById('form-notes').value,
+                conversation: '', 
+                outfit: ''
+            };
+            
+            try {
+                // Agrega el documento a Firestore. onSnapshot se encargará de actualizar el UI.
+                const datesColRef = collection(db, getDatesCollectionPath(userId));
+                await addDoc(datesColRef, newDateData);
+                
+                addDateForm.reset();
+                hideModal();
+            } catch (error) {
+                console.error("Error al guardar la nueva cita en Firestore:", error);
+                showNotification(`Error al guardar: ${error.message}`, 'error');
+            }
+        });
+
+        // --- LÓGICA DE ELIMINACIÓN DE CITA ---
+        const deleteDate = async (docId) => {
+            if (!db || !userId) {
+                console.error("ERROR: La base de datos no está lista para eliminar.");
+                showNotification("Error: No se puede eliminar. La conexión a la base de datos no está activa.", 'error');
+                return;
+            }
+            if (!docId || docId.startsWith('ex')) {
+                 console.warn("Advertencia: No se puede eliminar una cita de ejemplo (ID temporal).");
+                 showNotification("Advertencia: Esta es una cita de ejemplo y no se puede eliminar de la base de datos.", 'warning');
+                 // Solo actualizamos la vista local si es un dato de ejemplo
+                 datesData = datesData.filter(d => d.id !== docId);
+                 fullUpdate();
+                 return;
+            }
+
+            try {
+                const docRef = doc(db, getDatesCollectionPath(userId), docId);
+                await deleteDoc(docRef);
+                console.log(`Cita eliminada exitosamente: ${docId}`);
+                showNotification("Cita eliminada con éxito.", 'success');
+                // onSnapshot se encargará de actualizar la interfaz
+            } catch (error) {
+                console.error("Error al eliminar la cita:", error);
+                showNotification(`Error al eliminar: ${error.message}`, 'error');
+            }
+        }
+        
+        // --- LÓGICA DE EDICIÓN EN TABLA (Simulando Excel) ---
+        const tableEditModal = document.getElementById('table-edit-modal');
+        const editTableBtn = document.getElementById('edit-table-btn');
+        const closeTableModalBtn = document.getElementById('close-table-modal-btn');
+        const saveTableBtn = document.getElementById('save-table-btn');
+        const editableTableContainer = document.getElementById('editable-table-container');
+
+        // Mapeo de campos a títulos de columna
+        const fieldMapping = {
+            id: { title: 'ID Doc', type: 'text', readOnly: true }, // ID del documento de Firestore (solo lectura)
+            name: { title: 'Lugar', type: 'text' },
+            location: { title: 'Ubicación', type: 'text' },
+            date: { title: 'Fecha', type: 'date' },
+            time: { title: 'Hora', type: 'time' },
+            plan: { title: 'Tipo de Plan', type: 'text' },
+            cost: { title: 'Costo (S/)', type: 'number', min: '0' },
+            rating: { title: 'Rating (1-5)', type: 'number', min: '1', max: '5' }, 
+            transport: { title: 'Transporte', type: 'text' },
+            conversation: { title: 'Conversación', type: 'text' },
+            outfit: { title: 'Vestimenta', type: 'text' },
+            notes: { title: 'Notas', type: 'text' },
+        };
+        const keys = Object.keys(fieldMapping);
+        const headers = keys.map(key => fieldMapping[key].title);
+
+        const showTableModal = () => {
+            renderEditableTable();
+            tableEditModal.classList.remove('hidden');
+            setTimeout(() => tableEditModal.classList.remove('opacity-0'), 10);
+            setTimeout(() => tableEditModal.querySelector('.modal-content').classList.remove('-translate-y-10'), 10);
+        };
+
+        const hideTableModal = () => {
+            tableEditModal.classList.add('opacity-0');
+            tableEditModal.querySelector('.modal-content').classList.add('-translate-y-10');
+            setTimeout(() => tableEditModal.classList.add('hidden'), 300);
+        };
+        
+        // Función que genera la tabla editable
+        const renderEditableTable = () => {
+            const dataToEdit = [...datesData];
+            
+            let tableHtml = `
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-200 sticky top-0 z-10">
+                        <tr>
+                            ${headers.map(h => `<th class="px-3 py-2 text-left text-xs font-medium text-gray-700 uppercase tracking-wider">${h}</th>`).join('')}
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white divide-y divide-gray-200">
+            `;
+
+            dataToEdit.forEach((item) => {
+                tableHtml += `<tr>`;
+                keys.forEach(key => {
+                    const fieldDef = fieldMapping[key];
+                    let value = item[key] || '';
+                    let inputType = fieldDef.type;
+                    let extraAttrs = fieldDef.readOnly ? 'readonly' : '';
+                    
+                    if (key === 'cost') {
+                        value = parseFloat(value) ? parseFloat(value).toFixed(0) : '0'; 
+                        inputType = 'number';
+                        extraAttrs += ` min="${fieldDef.min || 0}" step="1"`;
+                    } else if (key === 'rating') {
+                        value = parseInt(value) || 0;
+                        inputType = 'number';
+                        extraAttrs += ` min="1" max="5" step="1"`;
+                    } else if (key === 'date') {
+                        inputType = 'date';
+                    } else if (key === 'time') {
+                         inputType = 'time';
+                    } else if (key === 'id') {
+                        inputType = 'text';
+                        value = item.id;
+                    } else {
+                        inputType = 'text';
+                    }
+                    
+                    const readonlyClass = fieldDef.readOnly ? 'bg-gray-100 cursor-not-allowed' : '';
+
+                    tableHtml += `
+                        <td class="px-3 py-1 whitespace-nowrap">
+                            <input 
+                                type="${inputType}" 
+                                class="w-full text-sm border border-gray-300 rounded focus:ring-teal-500 focus:border-teal-500 ${readonlyClass}" 
+                                value="${value}" 
+                                data-id="${item.id}" 
+                                data-key="${key}"
+                                ${extraAttrs}
+                            >
+                        </td>
+                    `;
+                });
+                tableHtml += `</tr>`;
+            });
+
+            tableHtml += `</tbody></table>`;
+            editableTableContainer.innerHTML = tableHtml;
+        };
+
+        // Función que guarda los cambios de la tabla en Firestore
+        const saveChanges = async () => {
+            if (!db || !userId) {
+                console.error("ERROR: La base de datos no está lista. Asegúrate de que Firebase se inicializó correctamente.");
+                showNotification("Error: No se pudo guardar. La conexión a la base de datos no está activa.", 'error');
+                return;
+            }
+
+            const updatedRecords = [];
+            const rows = editableTableContainer.querySelectorAll('tbody tr');
+            
+            rows.forEach(row => {
+                const inputs = row.querySelectorAll('input');
+                let newRecord = { id: null }; 
+
+                inputs.forEach(input => {
+                    const docId = input.getAttribute('data-id');
+                    const key = input.getAttribute('data-key');
+                    let value = input.value;
+                    
+                    // Si estamos editando datos de ejemplo, no podemos guardarlos en la base de datos real.
+                    if(docId && docId.startsWith('ex')) return; 
+                    if(key === 'id') return; // El ID de Firestore no se guarda como campo en el documento
+
+                    // Conversión de tipo
+                    if (key === 'cost') {
+                        value = parseFloat(value) || 0;
+                    } else if (key === 'rating') {
+                        value = parseInt(value) || 0;
+                    }
+
+                    newRecord.id = docId;
+                    newRecord[key] = value;
+                });
+                
+                if (newRecord.id && !newRecord.id.startsWith('ex')) {
+                    updatedRecords.push(newRecord);
+                } else if (newRecord.id && newRecord.id.startsWith('ex')) {
+                    console.warn("Se ignoraron los cambios en un registro de ejemplo temporal.");
+                }
+            });
+            
+            try {
+                // Preparamos una lista de promesas para actualizar cada documento
+                const batchPromises = updatedRecords.map(record => {
+                    const { id: docId, ...dataToSave } = record;
+                    
+                    if (docId) {
+                        const docRef = doc(db, getDatesCollectionPath(userId), docId);
+                        // setDoc sobrescribe o crea el documento con la opción merge: true
+                        return setDoc(docRef, dataToSave, { merge: true });
+                    }
+                    return Promise.resolve(); 
+                });
+                
+                await Promise.all(batchPromises);
+                
+                showNotification("Cambios guardados exitosamente en Firestore.", 'success');
+                hideTableModal();
+                // onSnapshot se encargará de llamar a fullUpdate()
+            } catch (error) {
+                console.error("Error al guardar cambios en Firestore:", error);
+                showNotification(`Error al guardar: ${error.message}`, 'error');
+            }
+        };
+        
+        // --- LÓGICA DE NOTIFICACIONES PERSONALIZADAS (Reemplazo de alert()) ---
+        const notificationContainer = document.createElement('div');
+        notificationContainer.className = 'fixed top-4 right-4 z-[100] space-y-2';
+        document.body.appendChild(notificationContainer);
+
+        const showNotification = (message, type = 'info') => {
+            const colors = {
+                success: { bg: 'bg-green-500', border: 'border-green-700' },
+                error: { bg: 'bg-red-500', border: 'border-red-700' },
+                warning: { bg: 'bg-yellow-500', border: 'border-yellow-700' },
+                info: { bg: 'bg-teal-500', border: 'border-teal-700' }
+            };
+            const style = colors[type] || colors.info;
+
+            const notification = document.createElement('div');
+            notification.className = `p-4 rounded-lg shadow-xl text-white font-semibold flex items-center ${style.bg} border-l-4 ${style.border} opacity-0 transition-opacity duration-300 transform translate-x-10`;
+            notification.textContent = message;
+
+            notificationContainer.prepend(notification); // Agrega la notificación al principio
+
+            // Animación de entrada
+            setTimeout(() => {
+                notification.classList.remove('opacity-0', 'translate-x-10');
+                notification.classList.add('opacity-100', 'translate-x-0');
+            }, 10);
+
+            // Animación de salida y remoción
+            setTimeout(() => {
+                notification.classList.remove('opacity-100', 'translate-x-0');
+                notification.classList.add('opacity-0', 'translate-x-10');
+                setTimeout(() => notification.remove(), 300);
+            }, 5000);
+        };
+        
+        // --- LÓGICA DEL MODAL DE CONFIRMACIÓN (Reemplazo de confirm()) ---
+        const confirmationModal = document.createElement('div');
+        confirmationModal.id = 'confirmation-modal';
+        confirmationModal.className = 'fixed inset-0 bg-black bg-opacity-50 z-[90] flex items-center justify-center p-4 hidden opacity-0 modal';
+        confirmationModal.innerHTML = `
+            <div class="bg-white rounded-xl shadow-2xl p-6 w-full max-w-sm transform -translate-y-10 modal-content">
+                <p id="confirmation-message" class="text-lg mb-6 text-gray-700"></p>
+                <div class="flex justify-end space-x-3">
+                    <button id="confirm-cancel" class="bg-gray-200 text-gray-800 font-bold py-2 px-4 rounded-lg hover:bg-gray-300 transition">Cancelar</button>
+                    <button id="confirm-ok" class="bg-red-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-red-700 transition">Aceptar</button>
+                </div>
+            </div>
+        `;
+        document.body.appendChild(confirmationModal);
+
+        const showConfirmationModal = (message, onConfirm) => {
+            document.getElementById('confirmation-message').textContent = message;
+            confirmationModal.classList.remove('hidden');
+            setTimeout(() => confirmationModal.classList.remove('opacity-0'), 10);
+            setTimeout(() => confirmationModal.querySelector('.modal-content').classList.remove('-translate-y-10'), 10);
+            
+            const okBtn = document.getElementById('confirm-ok');
+            const cancelBtn = document.getElementById('confirm-cancel');
+            
+            // Limpiar listeners anteriores
+            const newOkBtn = okBtn.cloneNode(true);
+            okBtn.parentNode.replaceChild(newOkBtn, okBtn);
+            
+            const newCancelBtn = cancelBtn.cloneNode(true);
+            cancelBtn.parentNode.replaceChild(newCancelBtn, cancelBtn);
+
+            const hideConfirmationModal = () => {
+                confirmationModal.classList.add('opacity-0');
+                confirmationModal.querySelector('.modal-content').classList.add('-translate-y-10');
+                setTimeout(() => confirmationModal.classList.add('hidden'), 300);
+            };
+
+            newOkBtn.addEventListener('click', () => {
+                hideConfirmationModal();
+                onConfirm();
+            });
+
+            newCancelBtn.addEventListener('click', hideConfirmationModal);
+            confirmationModal.addEventListener('click', (e) => {
+                if(e.target === confirmationModal) {
+                    hideConfirmationModal();
+                }
+            });
+        };
+
+
+        // Event Listeners para la funcionalidad de tabla
+        editTableBtn.addEventListener('click', showTableModal);
+        closeTableModalBtn.addEventListener('click', hideTableModal);
+        saveTableBtn.addEventListener('click', saveChanges);
+        tableEditModal.addEventListener('click', (e) => {
+            if(e.target === tableEditModal) {
+                hideTableModal();
+            }
+        });
+        filterPlan.addEventListener('change', filterAndRender);
+
+
+        // --- INICIALIZACIÓN DE FIREBASE ---
+        document.addEventListener('DOMContentLoaded', async () => {
+
+            if (!firebaseConfig) {
+                console.error("ERROR: La configuración de Firebase no se encontró. Los datos NO se guardarán.");
+                // Datos de ejemplo si Firebase no está configurado
+                datesData = [
+                    { id: 'ex1', name: 'Bar "La Linterna"', location: 'Lince', date: '2025-10-20', time: '20:00', plan: 'Tragos y música chill', cost: 120, rating: 4, transport: 'Taxi', conversation: 'Hobby', outfit: 'Smart Casual', notes: 'Reserva' },
+                    { id: 'ex2', name: 'Museo de Arte', location: 'Pérez Araníbar', date: '2025-11-05', time: '16:30', plan: 'Exposición y café', cost: 50, rating: 5, transport: 'Metropolitano', conversation: 'Obra favorita', outfit: 'Casual', notes: 'Cierre' },
+                    { id: 'ex3', name: 'Parque de la Reserva', location: 'Centro de Lima', date: '2025-11-20', time: '18:45', plan: 'Paseo y Fuente de Aguas', cost: 30, rating: 3, transport: 'Bus C-34', conversation: 'Mascotas', outfit: 'Deportivo', notes: 'Abrigo' }
+                ];
+                fullUpdate();
+                showNotification("Modo Temporal: Los datos NO se guardarán. Conéctate a la nube para persistencia.", 'warning');
+                return; 
+            }
+
+            // 1. Inicializar Firebase y servicios
+            const app = initializeApp(firebaseConfig);
+            db = getFirestore(app);
+            auth = getAuth(app);
+            setLogLevel('debug'); // Ver logs de Firestore
+
+            // 2. Autenticación y configuración del listener
+            try {
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+                userId = auth.currentUser.uid;
+                console.log("Firebase Auth exitoso. User ID:", userId);
+
+                // 3. Configurar el listener de datos en tiempo real (onSnapshot)
+                const datesColRef = collection(db, getDatesCollectionPath(userId));
+                
+                onSnapshot(datesColRef, (snapshot) => {
+                    // Mapea los documentos de Firestore al array local, usando doc.id como el campo 'id'
+                    datesData = snapshot.docs.map(doc => ({
+                        id: doc.id, // ID único de Firestore usado para referencias
+                        ...doc.data()
+                    }));
+                    
+                    console.log(`Datos de Firestore cargados/actualizados. Total: ${datesData.length}`);
+                    fullUpdate(); // Esto actualiza el dashboard, gráfico y tarjetas
+                }, (error) => {
+                    console.error("Error al escuchar cambios en Firestore:", error);
+                    showNotification(`Error de sincronización con Firestore: ${error.message}`, 'error');
+                });
+
+            } catch (error) {
+                console.error("Error durante la inicialización o inicio de sesión de Firebase:", error);
+                showNotification("Error de conexión con la nube. Cargando datos de respaldo.", 'error');
+                // Si falla la autenticación, carga datos de ejemplo como fallback
+                datesData = [
+                    { id: 'err1', name: 'Error en DB', location: 'Local', date: '2025-01-01', time: '12:00', plan: 'Fallo', cost: 0, rating: 1, transport: 'N/A', conversation: 'Error', outfit: 'Pijama', notes: 'Contactar soporte' }
+                ];
+                fullUpdate();
+            }
+        });
+    </script>
+</body>
+</html>
